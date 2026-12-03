@@ -1,0 +1,1 @@
+const s=e=>(e||"report").trim().replace(/[^a-z0-9]+/gi,"-").replace(/^-|-$/g,"").toLowerCase()||"report",o=e=>e.rows.map(a=>Object.fromEntries(e.columns.map(r=>[r.label,a[r.id]??""])));export{o as r,s};
