@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf'
+import { richTextRuns } from '../data/richText.js'
 
 const PAGE_WIDTH = 595.28
 const PAGE_HEIGHT = 841.89
@@ -46,6 +47,60 @@ export function createDocumentLayout(report) {
     y += gap
   }
 
+  const addRichText = (text, options = {}) => {
+    const { size = 10, lineHeight = size * 1.55, gap = 17, ink = '#526174' } = options
+    const lines = [[]]
+    let lineWidth = 0
+    const pushRun = (target, run) => {
+      const last = target[target.length - 1]
+      if (last && last.bold === run.bold && last.italic === run.italic && last.underline === run.underline) last.text += run.text
+      else target.push({ ...run })
+    }
+    richTextRuns(text).forEach((run) => {
+      const parts = run.text.split(/(\s+)/).filter(Boolean)
+      parts.forEach((part) => {
+        if (part.includes('\n')) {
+          part.split('\n').forEach((segment, index, all) => {
+            if (segment) {
+              measure.setFont('helvetica', run.bold && run.italic ? 'bolditalic' : run.bold ? 'bold' : run.italic ? 'italic' : 'normal')
+              measure.setFontSize(size)
+              pushRun(lines[lines.length - 1], { ...run, text: segment })
+              lineWidth += measure.getTextWidth(segment)
+            }
+            if (index < all.length - 1) { lines.push([]); lineWidth = 0 }
+          })
+          return
+        }
+        measure.setFont('helvetica', run.bold && run.italic ? 'bolditalic' : run.bold ? 'bold' : run.italic ? 'italic' : 'normal')
+        measure.setFontSize(size)
+        const partWidth = measure.getTextWidth(part)
+        if (!/^\s+$/.test(part) && lineWidth + partWidth > CONTENT_WIDTH && lines[lines.length - 1].length) {
+          lines.push([])
+          lineWidth = 0
+          const trimmed = part.replace(/^\s+/, '')
+          const trimmedWidth = measure.getTextWidth(trimmed)
+          pushRun(lines[lines.length - 1], { ...run, text: trimmed })
+          lineWidth += trimmedWidth
+        } else {
+          pushRun(lines[lines.length - 1], { ...run, text: part })
+          lineWidth += partWidth
+        }
+      })
+    })
+    if (lines.length === 1 && !lines[0].length) lines[0].push({ text: '' })
+    let cursor = 0
+    while (cursor < lines.length) {
+      const capacity = Math.floor((CONTENT_BOTTOM - y) / lineHeight)
+      if (!capacity) { nextPage(); continue }
+      const chunk = lines.slice(cursor, cursor + capacity)
+      page().blocks.push({ type: 'rich-text', richLines: chunk, top: y, left: LEFT, width: CONTENT_WIDTH, size, lineHeight, ink })
+      y += chunk.length * lineHeight
+      cursor += chunk.length
+      if (cursor < lines.length) nextPage()
+    }
+    y += gap
+  }
+
   const title = report.title || 'Untitled report'
   addText(title, { size: 22, bold: true, lineHeight: 27, gap: 8, ink: '#17243a' })
   const subtitle = report.subtitle || report.description
@@ -67,7 +122,7 @@ export function createDocumentLayout(report) {
       const body = section.body || 'Add content to this section in the editor.'
       const bodyFirstLineHeight = 15.5
       addText(heading, { size: 13, bold: true, lineHeight: 19, gap: 7, ink: '#203045', keepWithNext: bodyFirstLineHeight })
-      addText(body, { size: 10, lineHeight: 15.5, gap: 17, ink: '#526174' })
+      addRichText(body, { size: 10, lineHeight: 15.5, gap: 17, ink: '#526174' })
     })
   }
 
@@ -125,6 +180,19 @@ export function drawDocumentLayout(pdf, layout) {
       if (block.type === 'text') {
         pdf.setFont('helvetica', block.bold ? 'bold' : 'normal'); pdf.setFontSize(block.size); pdf.setTextColor(...color(block.ink))
         pdf.text(block.lines, block.left, block.top + block.size, { lineHeightFactor: block.lineHeight / block.size })
+      } else if (block.type === 'rich-text') {
+        block.richLines.forEach((line, lineIndex) => {
+          let x = block.left
+          const baseline = block.top + block.size + lineIndex * block.lineHeight
+          line.forEach((run) => {
+            const style = run.bold && run.italic ? 'bolditalic' : run.bold ? 'bold' : run.italic ? 'italic' : 'normal'
+            pdf.setFont('helvetica', style); pdf.setFontSize(block.size); pdf.setTextColor(...color(block.ink))
+            pdf.text(run.text, x, baseline)
+            const width = pdf.getTextWidth(run.text)
+            if (run.underline && width) { pdf.setDrawColor(...color(block.ink)); pdf.setLineWidth(0.5); pdf.line(x, baseline + 1, x + width, baseline + 1) }
+            x += width
+          })
+        })
       } else if (block.type === 'field') {
         pdf.setDrawColor(221, 227, 236); pdf.line(block.left, block.top + block.height, block.left + block.width, block.top + block.height)
         pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(100, 116, 139); pdf.text(block.labelLines, block.left + 8, block.top + 12)

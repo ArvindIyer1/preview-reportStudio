@@ -1,9 +1,10 @@
-import { Plus, Trash2 } from 'lucide-react'
-import { useLayoutEffect, useRef } from 'react'
+import { Bold, Italic, Plus, Trash2, Underline } from 'lucide-react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { normalizeRichText } from '../data/richText.js'
 
-function TextField({ label, value, onChange, multiline = false, placeholder }) {
+function TextField({ label, value, onChange, multiline = false, placeholder, className = '' }) {
   const Control = multiline ? 'textarea' : 'input'
-  return <label className="field"><span>{label}</span><Control value={value ?? ''} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} rows={multiline ? 4 : undefined} /></label>
+  return <label className={`field ${className}`}><span>{label}</span><Control value={value ?? ''} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} rows={multiline ? 4 : undefined} /></label>
 }
 function AutoResizeTextarea({ value, onChange, label, className = '' }) {
   const textareaRef = useRef(null)
@@ -31,9 +32,51 @@ function TableEditor({ report, update }) {
   const dataWidth = `calc((100% - ${actionWidth}px) / ${Math.max(report.columns.length, 1)})`
   return <><div className="grid-scroll"><table className="edit-table"><colgroup>{report.columns.map((column) => <col key={column.id} style={{ width: dataWidth }} />)}<col style={{ width: `${actionWidth}px` }} /></colgroup><thead><tr>{report.columns.map((column) => <th key={column.id}><AutoResizeTextarea className="table-edit-control table-header-control" label="Column name" value={column.label} onChange={(value) => changeColumn(column.id, value)} /></th>)}<th className="row-action-head" aria-hidden="true" /></tr></thead><tbody>{report.rows.map((row) => <tr key={row.id}>{report.columns.map((column) => <td key={column.id}><AutoResizeTextarea className="table-edit-control" label={`${column.label} value`} value={row[column.id]} onChange={(value) => changeCell(row.id, column.id, value)} /></td>)}<td className="row-action-cell"><button className="icon-button small" aria-label="Remove row" onClick={() => update({ ...report, rows: report.rows.filter((item) => item.id !== row.id) })}><Trash2 size={14} /></button></td></tr>)}</tbody></table></div><div className="inline-actions"><button className="text-button" onClick={addRow}><Plus size={15} /> Add row</button><button className="text-button" onClick={addColumn}><Plus size={15} /> Add column</button></div></>
 }
+
+function RichTextField({ value, onChange, label }) {
+  const editorRef = useRef(null)
+  const nextChangeMode = useRef('typing')
+  const [activeFormats, setActiveFormats] = useState({ bold: false, italic: false, underline: false })
+
+  useLayoutEffect(() => {
+    const editor = editorRef.current
+    if (!editor) return
+    const normalized = normalizeRichText(value)
+    if (normalizeRichText(editor.innerHTML) !== normalized) editor.innerHTML = normalized
+  }, [value])
+
+  const updateFormats = () => {
+    setActiveFormats({
+      bold: document.queryCommandState('bold'),
+      italic: document.queryCommandState('italic'),
+      underline: document.queryCommandState('underline'),
+    })
+  }
+  const commit = () => {
+    onChange(normalizeRichText(editorRef.current?.innerHTML), { coalesceKey: nextChangeMode.current === 'typing' ? `rich:${label}` : null })
+    nextChangeMode.current = 'typing'
+  }
+  const format = (command) => {
+    editorRef.current?.focus()
+    nextChangeMode.current = 'format'
+    document.execCommand(command, false)
+    commit()
+    updateFormats()
+  }
+
+  return <div className="rich-text-field">
+    <div className="format-toolbar" role="toolbar" aria-label={`${label} formatting`}>
+      <button type="button" className={`format-button ${activeFormats.bold ? 'active' : ''}`} aria-label="Bold" title="Bold" aria-pressed={activeFormats.bold} onMouseDown={(event) => event.preventDefault()} onClick={() => format('bold')}><Bold size={16} /></button>
+      <button type="button" className={`format-button ${activeFormats.italic ? 'active' : ''}`} aria-label="Italic" title="Italic" aria-pressed={activeFormats.italic} onMouseDown={(event) => event.preventDefault()} onClick={() => format('italic')}><Italic size={16} /></button>
+      <button type="button" className={`format-button ${activeFormats.underline ? 'active' : ''}`} aria-label="Underline" title="Underline" aria-pressed={activeFormats.underline} onMouseDown={(event) => event.preventDefault()} onClick={() => format('underline')}><Underline size={16} /></button>
+    </div>
+    <div ref={editorRef} className="rich-text-editor" contentEditable role="textbox" aria-label={label} aria-multiline="true" suppressContentEditableWarning onInput={commit} onKeyUp={updateFormats} onMouseUp={updateFormats} onFocus={updateFormats} />
+  </div>
+}
+
 function SectionsEditor({ report, update }) {
-  const edit = (id, key, value) => update({ ...report, sections: report.sections.map((section) => section.id === id ? { ...section, [key]: value } : section) })
-  return <div className="section-editor-list">{report.sections.map((section, index) => <div className="section-editor" key={section.id}><div className="section-editor-heading"><span>SECTION {String(index + 1).padStart(2, '0')}</span><button className="icon-button small" aria-label="Remove section" onClick={() => update({ ...report, sections: report.sections.filter((item) => item.id !== section.id) })}><Trash2 size={14} /></button></div><TextField label="Heading" value={section.heading} onChange={(value) => edit(section.id, 'heading', value)} placeholder="Section heading" /><TextField label="Content" multiline value={section.body} onChange={(value) => edit(section.id, 'body', value)} placeholder="Write a few lines…" /></div>)}<button className="text-button" onClick={() => update({ ...report, sections: [...report.sections, { id: `section-${Date.now()}`, heading: 'New section', body: '' }] })}><Plus size={15} /> Add section</button></div>
+  const edit = (id, key, value, options) => update({ ...report, sections: report.sections.map((section) => section.id === id ? { ...section, [key]: value } : section) }, options)
+  return <div className="section-editor-list">{report.sections.map((section, index) => <div className="section-editor" key={section.id}><div className="section-editor-heading"><span>Section {index + 1}</span><button className="icon-button small destructive-button" aria-label={`Remove section ${index + 1}`} title="Remove section" onClick={() => update({ ...report, sections: report.sections.filter((item) => item.id !== section.id) })}><Trash2 size={14} /></button></div><TextField label="Heading" value={section.heading} onChange={(value) => edit(section.id, 'heading', value)} placeholder="Section heading" /><label className="field"><span>Content</span><RichTextField label={`Section ${index + 1} content`} value={section.body} onChange={(value, options) => edit(section.id, 'body', value, options)} /></label></div>)}<button className="text-button add-section-button" onClick={() => update({ ...report, sections: [...report.sections, { id: `section-${Date.now()}`, heading: 'New section', body: '' }] })}><Plus size={15} /> Add section</button></div>
 }
 
 function FormFieldsEditor({ report, update }) {
@@ -52,7 +95,7 @@ function FormFieldsEditor({ report, update }) {
 }
 
 export default function TypeEditor({ report, update }) {
-  const fields = <><TextField label="Title" value={report.title} onChange={(value) => update({ ...report, title: value })} placeholder="Give your report a title" /><TextField label={report.type === 'document' || report.type === 'pdf' ? 'Subtitle' : 'Description'} value={report.subtitle ?? report.description} onChange={(value) => update({ ...report, ...(report.subtitle !== undefined ? { subtitle: value } : { description: value }) })} placeholder="Add a short description" /></>
+  const fields = <><TextField className={report.type === 'document' ? 'document-title-field' : ''} label="Title" value={report.title} onChange={(value) => update({ ...report, title: value })} placeholder="Give your report a title" /><TextField className={report.type === 'document' ? 'document-subtitle-field' : ''} label={report.type === 'document' || report.type === 'pdf' ? 'Subtitle' : 'Description'} value={report.subtitle ?? report.description} onChange={(value) => update({ ...report, ...(report.subtitle !== undefined ? { subtitle: value } : { description: value }) })} placeholder="Add a short description" /></>
   if (report.type === 'document' || report.type === 'pdf') return <>
     <div className="field-stack">
       {fields}

@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDownToLine, BarChart3, Eye, FilePlus2, FileSpreadsheet, FileText, LayoutGrid, MoreHorizontal, Table2 } from 'lucide-react'
+import { ArrowDownToLine, BarChart3, Eye, FilePlus2, FileSpreadsheet, FileText, LayoutGrid, Moon, MoreHorizontal, Redo2, Sun, Table2, Undo2 } from 'lucide-react'
 import TypeEditor from './components/Editors.jsx'
 import ChartView from './components/ChartView.jsx'
 import PreviewModal from './components/PreviewModal.jsx'
 import { initialReports, reportTypes } from './data/reports.js'
 import { loadReports, saveReports } from './data/reportStorage.js'
+import { loadTheme, saveTheme } from './data/themeStorage.js'
+import { richTextToReact } from './data/richText.js'
 
 const icons = { document: FileText, table: Table2, chart: BarChart3, pdf: FileText, excel: FileSpreadsheet }
 const visibleTypes = reportTypes.filter(({ id }) => ['document', 'table', 'chart'].includes(id))
@@ -23,7 +25,7 @@ function DocumentCanvas({ report }) {
     {report.author && <div className="canvas-byline">Prepared by <strong>{report.author}</strong><span>·</span>{report.date}</div>}
     {isForm ? <div className="canvas-form-fields">{report.fields.map((field, index) => <div className="canvas-form-field" key={field.id}><span>{String(index + 1).padStart(2, '0')} · {field.label || 'Field label'}</span><strong>{field.value || 'Enter a value'}</strong></div>)}</div> : <>
       <div className="canvas-rule" />
-      {report.sections.map((section, index) => <section key={section.id} className="canvas-section"><div className="canvas-section-count">{String(index + 1).padStart(2, '0')}</div><div><h2>{section.heading || 'Section heading'}</h2><p>{section.body || 'Your writing will appear here as you edit.'}</p></div></section>)}
+      {report.sections.map((section, index) => <section key={section.id} className="canvas-section"><div className="canvas-section-count">{String(index + 1).padStart(2, '0')}</div><div><h2>{section.heading || 'Section heading'}</h2><p>{richTextToReact(section.body || 'Your writing will appear here as you edit.')}</p></div></section>)}
     </>}
     <div className="canvas-bottom"><span>CONFIDENTIAL · FOR REVIEW</span><span>01</span></div>
   </article>
@@ -58,13 +60,81 @@ export default function App() {
   const [reports, setReports] = useState(() => loaded.reports)
   const reportsRef = useRef(reports)
   reportsRef.current = reports
+  const historyRef = useRef({ past: [], future: [], groupKey: '', lastAt: 0 })
+  const [historyRevision, setHistoryRevision] = useState(0)
+  const [theme, setTheme] = useState(() => {
+    const preference = loadTheme()
+    document.documentElement.dataset.theme = preference
+    return preference
+  })
   const [saveStatus, setSaveStatus] = useState(() => loaded.error
     ? { state: 'failed', message: loaded.error, savedAt: null }
     : { state: loaded.source === 'storage' ? 'saved' : 'idle', message: '', savedAt: null })
   const [activeType, setActiveType] = useState('document')
   const [isPreviewOpen, setPreviewOpen] = useState(false)
+  const [mobilePane, setMobilePane] = useState('editor')
+  const [zoom, setZoom] = useState('fit')
+  const [fitScale, setFitScale] = useState(1)
+  const paperStageRef = useRef(null)
   const report = reports[activeType]
-  const updateReport = (nextReport) => setReports((current) => ({ ...current, [activeType]: nextReport }))
+  const updateReport = (nextReport, options = {}) => {
+    const current = reportsRef.current
+    if (JSON.stringify(current[activeType]) === JSON.stringify(nextReport)) return
+    const history = historyRef.current
+    const now = Date.now()
+    const grouped = options.coalesceKey && history.groupKey === options.coalesceKey && now - history.lastAt < 900
+    if (!grouped) history.past = [...history.past, structuredClone(current)].slice(-100)
+    history.future = []
+    history.groupKey = options.coalesceKey || ''
+    history.lastAt = now
+    const updated = { ...current, [activeType]: nextReport }
+    reportsRef.current = updated
+    setReports(updated)
+    setHistoryRevision((value) => value + 1)
+  }
+
+  const replaceReports = (next) => {
+    const current = reportsRef.current
+    historyRef.current.past = [...historyRef.current.past, structuredClone(current)].slice(-100)
+    historyRef.current.future = []
+    historyRef.current.groupKey = ''
+    reportsRef.current = next
+    setReports(next)
+    setHistoryRevision((value) => value + 1)
+  }
+
+  const undo = () => {
+    const history = historyRef.current
+    if (!history.past.length) return
+    const past = [...history.past]
+    const previous = past.pop()
+    history.future = [...history.future, structuredClone(reportsRef.current)]
+    history.past = past
+    history.groupKey = ''
+    reportsRef.current = previous
+    setReports(previous)
+    setHistoryRevision((value) => value + 1)
+  }
+
+  const redo = () => {
+    const history = historyRef.current
+    if (!history.future.length) return
+    const future = [...history.future]
+    const next = future.pop()
+    history.past = [...history.past, structuredClone(reportsRef.current)]
+    history.future = future
+    history.groupKey = ''
+    reportsRef.current = next
+    setReports(next)
+    setHistoryRevision((value) => value + 1)
+  }
+
+  const changeTheme = () => {
+    const nextTheme = theme === 'dark' ? 'light' : 'dark'
+    document.documentElement.dataset.theme = nextTheme
+    setTheme(nextTheme)
+    saveTheme(nextTheme)
+  }
 
   useEffect(() => {
     setSaveStatus((current) => ({ ...current, state: 'saving', message: '' }))
@@ -88,12 +158,22 @@ export default function App() {
     return () => window.removeEventListener('pagehide', flushSave)
   }, [])
 
+  useEffect(() => {
+    const stage = paperStageRef.current
+    if (!stage) return undefined
+    const updateFit = () => setFitScale(Math.min(1, Math.max(0.35, (stage.clientWidth - 44) / 595)))
+    updateFit()
+    const observer = new ResizeObserver(updateFit)
+    observer.observe(stage)
+    return () => observer.disconnect()
+  }, [])
+
   const resetReports = (event) => {
     event.currentTarget.closest('details')?.removeAttribute('open')
     const confirmed = window.confirm('Reset to Default Reports? Your current locally saved reports will be replaced with the original default reports.')
     if (!confirmed) return
     const defaults = structuredClone(initialReports)
-    setReports(defaults)
+    replaceReports(defaults)
     setActiveType('document')
     setSaveStatus({ state: 'saving', message: '', savedAt: null })
     const result = saveReports(defaults)
@@ -107,6 +187,11 @@ export default function App() {
       if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
         event.preventDefault()
         setPreviewOpen(true)
+      }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
+        event.preventDefault()
+        if (event.shiftKey) redo()
+        else undo()
       }
     }
     window.addEventListener('keydown', handleShortcut)
@@ -129,7 +214,7 @@ export default function App() {
   }
 
   const ActiveIcon = icons[activeType]
-  return <div className="app-shell">
+  return <div className="app-shell" data-theme={theme} data-history-revision={historyRevision}>
     <header className="topbar">
       <div className="brand"><div className="brand-mark"><LayoutGrid size={17} strokeWidth={2.3} /></div><span>Report Studio</span></div>
       <div className="topbar-divider" />
@@ -141,17 +226,22 @@ export default function App() {
           <span>{saveStatus.state === 'idle' ? 'Loading...' : saveStatus.state === 'saving' ? 'Saving...' : saveStatus.state === 'failed' ? 'Save failed' : 'Saved'}</span>
           {saveStatus.state === 'saved' && saveStatus.savedAt && <time dateTime={saveStatus.savedAt.toISOString()}> · {saveStatus.savedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time>}
         </div>
+        <div className="history-actions" aria-label="Edit history">
+          <button className="icon-button" aria-label="Undo" title="Undo (⌘Z)" disabled={!historyRef.current.past.length} onClick={undo}><Undo2 size={17} /></button>
+          <button className="icon-button" aria-label="Redo" title="Redo (⌘⇧Z)" disabled={!historyRef.current.future.length} onClick={redo}><Redo2 size={17} /></button>
+        </div>
+        <button className="icon-button theme-toggle" aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} onClick={changeTheme}>{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button>
         <details className="settings-menu">
           <summary aria-label="Report settings"><MoreHorizontal size={17} /><span>More</span></summary>
           <div className="settings-popover"><button type="button" onClick={resetReports}>Reset to Default Reports</button></div>
         </details>
-        <button className="secondary-button download-button" onClick={downloadCurrent}><ArrowDownToLine size={16} />Download</button><button className="primary-button preview-button" onClick={() => setPreviewOpen(true)}><Eye size={16} />Preview</button>
+        <button className="primary-button download-button" onClick={downloadCurrent}><ArrowDownToLine size={16} />Download</button><button className="secondary-button preview-button" onClick={() => setPreviewOpen(true)}><Eye size={16} />Preview</button>
       </div>
     </header>
 
     <div className="app-body">
       <aside className="sidebar" aria-label="Report navigation">
-        <button className="new-report-button" aria-label="Create new report" title="Create new report" onClick={() => { setActiveType('document'); setReports((current) => ({ ...current, document: { ...structuredClone(initialReports.document), title: 'Untitled report' } })) }}><FilePlus2 size={17} /><span>New report</span></button>
+        <button className="new-report-button" aria-label="Create new report" title="Create new report" onClick={() => { setActiveType('document'); replaceReports({ ...reportsRef.current, document: { ...structuredClone(initialReports.document), title: 'Untitled report' } }) }}><FilePlus2 size={17} /><span>New report</span></button>
         <div className="side-section-label">CONTENT</div>
         <nav className="format-nav" aria-label="Report formats">{visibleTypes.map((item) => {
           const ItemIcon = icons[item.id]
@@ -160,14 +250,15 @@ export default function App() {
       </aside>
 
       <main className="main-area">
-        <div className="editor-layout">
+        <div className="mobile-workspace-switch" role="group" aria-label="Workspace view"><button className={mobilePane === 'editor' ? 'selected' : ''} onClick={() => setMobilePane('editor')}>Editor</button><button className={mobilePane === 'preview' ? 'selected' : ''} onClick={() => setMobilePane('preview')}>Preview</button></div>
+        <div className={`editor-layout mobile-${mobilePane}`}>
           <section className="editor-panel" aria-label="Report editor">
             <div className="panel-title-row"><div><span className="eyebrow">{report.type === 'document' ? (report.layout === 'form' ? 'FORM CONTENT' : 'DOCUMENT CONTENT') : `${report.type.toUpperCase()} DATA`}</span><h2>Edit {report.type === 'document' && report.layout === 'form' ? 'form' : report.type}</h2></div></div>
-            <div className="editor-scroll"><TypeEditor report={report} update={updateReport} /></div>
+            <div className={`editor-scroll ${report.type === 'document' && report.layout !== 'form' ? 'document-editor' : ''}`}><TypeEditor report={report} update={updateReport} /></div>
           </section>
           <section className="canvas-area" aria-label="Document canvas">
-            <div className="canvas-toolbar"><span className="canvas-live-label"><span className="status-dot" />Live canvas</span><span className="canvas-page-label">Page 1</span></div>
-            <div className="paper-stage"><Canvas report={report} /></div>
+            <div className="canvas-toolbar"><span className="canvas-live-label"><span className="status-dot" />Live canvas</span><label className="zoom-control"><span>Zoom</span><select value={zoom} onChange={(event) => setZoom(event.target.value)} aria-label="Preview zoom"><option value="fit">Fit</option><option value="0.75">75%</option><option value="0.9">90%</option><option value="1">100%</option></select></label></div>
+            <div className="paper-stage" ref={paperStageRef} style={{ '--preview-zoom': zoom === 'fit' ? fitScale : Number(zoom) }}><Canvas report={report} /></div>
           </section>
         </div>
       </main>
