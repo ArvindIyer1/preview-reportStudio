@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
-import { ArrowDownToLine, BarChart3, Eye, FilePlus2, FileSpreadsheet, FileText, LayoutGrid, Table2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowDownToLine, BarChart3, Eye, FilePlus2, FileSpreadsheet, FileText, LayoutGrid, MoreHorizontal, Table2 } from 'lucide-react'
 import TypeEditor from './components/Editors.jsx'
 import ChartView from './components/ChartView.jsx'
 import PreviewModal from './components/PreviewModal.jsx'
 import { initialReports, reportTypes } from './data/reports.js'
+import { loadReports, saveReports } from './data/reportStorage.js'
 
 const icons = { document: FileText, table: Table2, chart: BarChart3, pdf: FileText, excel: FileSpreadsheet }
 const visibleTypes = reportTypes.filter(({ id }) => ['document', 'table', 'chart'].includes(id))
@@ -53,11 +54,53 @@ function Canvas({ report }) {
 }
 
 export default function App() {
-  const [reports, setReports] = useState(() => structuredClone(initialReports))
+  const [loaded] = useState(loadReports)
+  const [reports, setReports] = useState(() => loaded.reports)
+  const reportsRef = useRef(reports)
+  reportsRef.current = reports
+  const [saveStatus, setSaveStatus] = useState(() => loaded.error
+    ? { state: 'failed', message: loaded.error, savedAt: null }
+    : { state: loaded.source === 'storage' ? 'saved' : 'idle', message: '', savedAt: null })
   const [activeType, setActiveType] = useState('document')
   const [isPreviewOpen, setPreviewOpen] = useState(false)
   const report = reports[activeType]
   const updateReport = (nextReport) => setReports((current) => ({ ...current, [activeType]: nextReport }))
+
+  useEffect(() => {
+    setSaveStatus((current) => ({ ...current, state: 'saving', message: '' }))
+    const timeout = window.setTimeout(() => {
+      const result = saveReports(reports)
+      setSaveStatus(result.ok
+        ? { state: 'saved', message: '', savedAt: new Date() }
+        : { state: 'failed', message: result.error, savedAt: null })
+    }, 400)
+    return () => window.clearTimeout(timeout)
+  }, [reports])
+
+  useEffect(() => {
+    const flushSave = () => {
+      const result = saveReports(reportsRef.current)
+      setSaveStatus(result.ok
+        ? { state: 'saved', message: '', savedAt: new Date() }
+        : { state: 'failed', message: result.error, savedAt: null })
+    }
+    window.addEventListener('pagehide', flushSave)
+    return () => window.removeEventListener('pagehide', flushSave)
+  }, [])
+
+  const resetReports = (event) => {
+    event.currentTarget.closest('details')?.removeAttribute('open')
+    const confirmed = window.confirm('Reset to Default Reports? Your current locally saved reports will be replaced with the original default reports.')
+    if (!confirmed) return
+    const defaults = structuredClone(initialReports)
+    setReports(defaults)
+    setActiveType('document')
+    setSaveStatus({ state: 'saving', message: '', savedAt: null })
+    const result = saveReports(defaults)
+    setSaveStatus(result.ok
+      ? { state: 'saved', message: '', savedAt: new Date() }
+      : { state: 'failed', message: result.error, savedAt: null })
+  }
 
   useEffect(() => {
     const handleShortcut = (event) => {
@@ -92,7 +135,18 @@ export default function App() {
       <div className="topbar-divider" />
       <div className="topbar-title"><ActiveIcon size={17} /><input className="report-title-input" aria-label="Report title" value={report.title} onChange={(event) => updateReport({ ...report, title: event.target.value })} /></div>
       <div className="topbar-spacer" />
-      <div className="topbar-actions"><button className="secondary-button download-button" onClick={downloadCurrent}><ArrowDownToLine size={16} />Download</button><button className="primary-button preview-button" onClick={() => setPreviewOpen(true)}><Eye size={16} />Preview</button></div>
+      <div className="topbar-actions">
+        <div className="save-status" role="status" aria-live="polite" title={saveStatus.message || undefined}>
+          <span className={`save-status-dot ${saveStatus.state}`} />
+          <span>{saveStatus.state === 'idle' ? 'Loading...' : saveStatus.state === 'saving' ? 'Saving...' : saveStatus.state === 'failed' ? 'Save failed' : 'Saved'}</span>
+          {saveStatus.state === 'saved' && saveStatus.savedAt && <time dateTime={saveStatus.savedAt.toISOString()}> · {saveStatus.savedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time>}
+        </div>
+        <details className="settings-menu">
+          <summary aria-label="Report settings"><MoreHorizontal size={17} /><span>More</span></summary>
+          <div className="settings-popover"><button type="button" onClick={resetReports}>Reset to Default Reports</button></div>
+        </details>
+        <button className="secondary-button download-button" onClick={downloadCurrent}><ArrowDownToLine size={16} />Download</button><button className="primary-button preview-button" onClick={() => setPreviewOpen(true)}><Eye size={16} />Preview</button>
+      </div>
     </header>
 
     <div className="app-body">

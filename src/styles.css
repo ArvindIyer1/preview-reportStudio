@@ -55,6 +55,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .report-title-input:focus { border-color: #b8c8e5; outline: none; background: #fff; }
 .topbar-spacer { flex: 1 1 auto; }
 .topbar-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 9px; }
+.save-status { display: inline-flex; align-items: center; gap: 6px; margin-right: 7px; color: #64748b; font-size: 11px; white-space: nowrap; }
+.save-status time { color: #8491a2; }
+.save-status-dot { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: #94a3b8; }
+.save-status-dot.saving { background: #d97706; }
+.save-status-dot.saved { background: #16a34a; }
+.save-status-dot.failed { background: #dc2626; }
 
 /* Shared buttons */
 .primary-button, .secondary-button {
@@ -95,6 +101,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .format-item.active { color: var(--blue); background: #edf3ff; font-weight: 600; }
 .format-item.active svg { color: var(--blue); }
 .active-bar { position: absolute; top: 8px; bottom: 8px; left: 0; width: 2px; border-radius: 0 2px 2px 0; background: var(--blue); }
+.settings-menu { position: relative; display: flex; flex: 0 0 auto; align-items: center; }
+.settings-menu summary { display: flex; min-height: 38px; align-items: center; gap: 6px; padding: 0 9px; border: 1px solid transparent; border-radius: 4px; color: #596a80; cursor: pointer; font-size: 12px; list-style: none; }
+.settings-menu summary::-webkit-details-marker { display: none; }
+.settings-menu summary:hover { border-color: var(--border); background: #f3f6fa; }
+.settings-popover { position: absolute; z-index: 5; top: calc(100% + 5px); right: 0; width: max-content; padding: 5px; border: 1px solid var(--border); border-radius: 4px; background: #fff; box-shadow: 0 8px 24px #17243a18; }
+.settings-popover button { width: 100%; padding: 10px; border: 0; border-radius: 3px; color: #34445b; background: transparent; font-size: 12px; text-align: left; white-space: nowrap; }
+.settings-popover button:hover { color: var(--blue); background: #f3f6fa; }
 
 /* Editor and document canvas */
 .main-area { display: flex; min-width: 0; flex: 1; flex-direction: column; }
@@ -268,7 +281,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .topbar-title > svg { width: 16px; height: 16px; }
   .report-title-input { padding: 6px; font-size: 13px; }
   .topbar-spacer { display: none; }
-  .topbar-actions { grid-area: actions; justify-content: flex-end; }
+  .topbar-actions { grid-area: actions; justify-content: flex-end; gap: 7px; }
+  .save-status { margin-right: auto; font-size: 10px; }
   .app-body { min-height: calc(100vh - 98px); }
   .sidebar { width: 58px; flex-basis: 58px; padding: 15px 8px; }
   .new-report-button { width: 40px; justify-content: center; padding: 0; }
@@ -287,6 +301,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .topbar { min-height: 100px; }
   .topbar-actions { justify-content: stretch; }
   .topbar-actions .secondary-button, .topbar-actions .primary-button { flex: 1; }
+  .settings-menu summary { min-height: 36px; padding: 0 7px; }
+  .settings-menu summary span { display: none; }
   .app-body { flex-direction: column; min-height: calc(100vh - 100px); }
   .sidebar { width: 100%; height: 54px; min-height: 54px; flex: 0 0 54px; flex-direction: row; gap: 9px; overflow: hidden; padding: 6px 10px; border-right: 0; border-bottom: 1px solid var(--border); }
   .new-report-button { width: 39px; min-width: 39px; min-height: 38px; margin: 0; border-color: #cfd8e4; }
