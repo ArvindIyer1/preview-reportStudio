@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDownToLine, FileSpreadsheet, FileText, Image, Pencil, X } from 'lucide-react'
+import { Close, Description, Download, Edit, GridView, Image as ImageIcon } from '@mui/icons-material'
+import { Button, IconButton } from '@mui/material'
 import ChartView from './ChartView.jsx'
 import { createDocumentLayout } from '../exports/documentLayout.js'
 
@@ -95,7 +96,7 @@ export default function PreviewModal({ report, onClose, onEdit }) {
 
   return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
     <section className="preview-modal" ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="preview-title">
-      <header className="modal-header"><div className="modal-heading"><span className="eyebrow">FINAL REVIEW</span><h2 id="preview-title">Preview report</h2></div>{documentLayout && <span className="document-page-count">{documentLayout.pages.length} {documentLayout.pages.length === 1 ? 'page' : 'pages'} · A4</span>}<button className="icon-button" aria-label="Close preview" onClick={onClose}><X size={19} /></button></header>
+      <header className="modal-header"><div className="modal-heading"><span className="eyebrow">FINAL REVIEW</span><h2 id="preview-title">Preview report</h2></div>{documentLayout && <span className="document-page-count">{documentLayout.pages.length} {documentLayout.pages.length === 1 ? 'page' : 'pages'} · A4</span>}<IconButton className="icon-button" aria-label="Close preview" onClick={onClose}><Close sx={{ fontSize: 19 }} /></IconButton></header>
       <div className={`modal-content ${report.type === 'pdf' ? 'pdf-modal-content' : ''}`}>
         {report.type === 'document' ? <PaginatedDocumentPreview layout={documentLayout} />
           : report.type === 'pdf' ? <PdfPreview url={pdfUrl} />
@@ -103,10 +104,10 @@ export default function PreviewModal({ report, onClose, onEdit }) {
               : <PaginatedDocumentPreview layout={documentLayout} />}
       </div>
       <footer className="modal-footer"><div className="preview-note"><span className="status-dot" />Preview reflects your latest edits</div><div className="modal-actions">
-        <button className="secondary-button" onClick={onEdit}><Pencil size={15} />Edit</button>
-        {report.type === 'chart' ? <><button className="secondary-button" onClick={() => exportChart('png')}><Image size={15} />PNG</button><button className="primary-button" onClick={() => exportChart('pdf')}><FileText size={15} />PDF</button></>
-          : report.type === 'table' ? <><button className="secondary-button" onClick={() => download('csv')}><FileText size={15} />CSV</button><button className="primary-button" onClick={() => download('xlsx')}><FileSpreadsheet size={15} />XLSX</button></>
-            : <button className="primary-button" onClick={() => download('pdf')}><ArrowDownToLine size={16} />Download {report.type === 'excel' ? 'XLSX' : 'PDF'}</button>}
+        <Button className="secondary-button" onClick={onEdit} startIcon={<Edit sx={{ fontSize: 15 }} />}>Edit</Button>
+        {report.type === 'chart' ? <><Button className="secondary-button" onClick={() => exportChart('png')} startIcon={<ImageIcon sx={{ fontSize: 15 }} />}>PNG</Button><Button className="primary-button" onClick={() => exportChart('pdf')} startIcon={<Description sx={{ fontSize: 15 }} />}>PDF</Button></>
+          : report.type === 'table' ? <><Button className="secondary-button" onClick={() => download('csv')} startIcon={<Description sx={{ fontSize: 15 }} />}>CSV</Button><Button className="primary-button" onClick={() => download('xlsx')} startIcon={<GridView sx={{ fontSize: 15 }} />}>XLSX</Button></>
+            : <Button className="primary-button" onClick={() => download('pdf')} startIcon={<Download sx={{ fontSize: 16 }} />}>Download {report.type === 'excel' ? 'XLSX' : 'PDF'}</Button>}
       </div></footer>
     </section>
   </div>

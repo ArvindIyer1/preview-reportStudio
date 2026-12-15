@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDownToLine, BarChart3, Eye, FilePlus2, FileSpreadsheet, FileText, LayoutGrid, Moon, MoreHorizontal, Redo2, Sun, Table2, Undo2 } from 'lucide-react'
+import { BarChart as BarChartIcon, Download, Description, GridView, MoreHoriz, DarkMode, Redo, TableChart, Undo, Visibility, WbSunny, Add } from '@mui/icons-material'
+import { Button, CssBaseline, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Menu, MenuItem, TextField, ThemeProvider, ToggleButton, ToggleButtonGroup } from '@mui/material'
+import { useMemo } from 'react'
+import { createAppTheme } from './theme.js'
 import TypeEditor from './components/Editors.jsx'
 import ChartView from './components/ChartView.jsx'
 import PreviewModal from './components/PreviewModal.jsx'
@@ -8,7 +11,7 @@ import { loadReports, saveReports } from './data/reportStorage.js'
 import { loadTheme, saveTheme } from './data/themeStorage.js'
 import { richTextToReact } from './data/richText.js'
 
-const icons = { document: FileText, table: Table2, chart: BarChart3, pdf: FileText, excel: FileSpreadsheet }
+const icons = { document: Description, table: TableChart, chart: BarChartIcon, pdf: Description, excel: GridView }
 const visibleTypes = reportTypes.filter(({ id }) => ['document', 'table', 'chart'].includes(id))
 
 function isNumericColumn(report, column) {
@@ -55,7 +58,7 @@ function Canvas({ report }) {
   return <DocumentCanvas report={report} />
 }
 
-export default function App() {
+function AppContent({ setThemeMode }) {
   const [loaded] = useState(loadReports)
   const [reports, setReports] = useState(() => loaded.reports)
   const reportsRef = useRef(reports)
@@ -74,6 +77,7 @@ export default function App() {
   const [isPreviewOpen, setPreviewOpen] = useState(false)
   const [mobilePane, setMobilePane] = useState('editor')
   const [zoom, setZoom] = useState('fit')
+  const [settingsAnchor, setSettingsAnchor] = useState(null)
   const [fitScale, setFitScale] = useState(1)
   const paperStageRef = useRef(null)
   const report = reports[activeType]
@@ -133,6 +137,7 @@ export default function App() {
     const nextTheme = theme === 'dark' ? 'light' : 'dark'
     document.documentElement.dataset.theme = nextTheme
     setTheme(nextTheme)
+    setThemeMode(nextTheme)
     saveTheme(nextTheme)
   }
 
@@ -216,9 +221,9 @@ export default function App() {
   const ActiveIcon = icons[activeType]
   return <div className="app-shell" data-theme={theme} data-history-revision={historyRevision}>
     <header className="topbar">
-      <div className="brand"><div className="brand-mark"><LayoutGrid size={17} strokeWidth={2.3} /></div><span>Report Studio</span></div>
+      <div className="brand"><div className="brand-mark"><GridView sx={{ fontSize: 17 }} /></div><span>Report Studio</span></div>
       <div className="topbar-divider" />
-      <div className="topbar-title"><ActiveIcon size={17} /><input className="report-title-input" aria-label="Report title" value={report.title} onChange={(event) => updateReport({ ...report, title: event.target.value })} /></div>
+      <div className="topbar-title"><ActiveIcon sx={{ fontSize: 17 }} /><TextField className="report-title-input" aria-label="Report title" variant="standard" value={report.title} onChange={(event) => updateReport({ ...report, title: event.target.value })} /></div>
       <div className="topbar-spacer" />
       <div className="topbar-actions">
         <div className="save-status" role="status" aria-live="polite" title={saveStatus.message || undefined}>
@@ -227,37 +232,34 @@ export default function App() {
           {saveStatus.state === 'saved' && saveStatus.savedAt && <time dateTime={saveStatus.savedAt.toISOString()}> · {saveStatus.savedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time>}
         </div>
         <div className="history-actions" aria-label="Edit history">
-          <button className="icon-button" aria-label="Undo" title="Undo (⌘Z)" disabled={!historyRef.current.past.length} onClick={undo}><Undo2 size={17} /></button>
-          <button className="icon-button" aria-label="Redo" title="Redo (⌘⇧Z)" disabled={!historyRef.current.future.length} onClick={redo}><Redo2 size={17} /></button>
+          <IconButton className="icon-button" aria-label="Undo" title="Undo (⌘Z)" disabled={!historyRef.current.past.length} onClick={undo}><Undo sx={{ fontSize: 17 }} /></IconButton>
+          <IconButton className="icon-button" aria-label="Redo" title="Redo (⌘⇧Z)" disabled={!historyRef.current.future.length} onClick={redo}><Redo sx={{ fontSize: 17 }} /></IconButton>
         </div>
-        <button className="icon-button theme-toggle" aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} onClick={changeTheme}>{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button>
-        <details className="settings-menu">
-          <summary aria-label="Report settings"><MoreHorizontal size={17} /><span>More</span></summary>
-          <div className="settings-popover"><button type="button" onClick={resetReports}>Reset to Default Reports</button></div>
-        </details>
-        <button className="primary-button download-button" onClick={downloadCurrent}><ArrowDownToLine size={16} />Download</button><button className="secondary-button preview-button" onClick={() => setPreviewOpen(true)}><Eye size={16} />Preview</button>
+        <IconButton className="icon-button theme-toggle" aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} onClick={changeTheme}>{theme === 'dark' ? <WbSunny sx={{ fontSize: 17 }} /> : <DarkMode sx={{ fontSize: 17 }} />}</IconButton>
+        <div className="settings-menu"><Button className="settings-trigger" aria-label="Report settings" onClick={(event) => setSettingsAnchor(event.currentTarget)}><MoreHoriz sx={{ fontSize: 17 }} /><span>More</span></Button><Menu anchorEl={settingsAnchor} open={Boolean(settingsAnchor)} onClose={() => setSettingsAnchor(null)}><MenuItem onClick={(event) => { setSettingsAnchor(null); resetReports(event) }}>Reset to Default Reports</MenuItem></Menu></div>
+        <Button className="primary-button download-button" onClick={downloadCurrent} startIcon={<Download sx={{ fontSize: 16 }} />}>Download</Button><Button className="secondary-button preview-button" onClick={() => setPreviewOpen(true)} startIcon={<Visibility sx={{ fontSize: 16 }} />}>Preview</Button>
       </div>
     </header>
 
     <div className="app-body">
       <aside className="sidebar" aria-label="Report navigation">
-        <button className="new-report-button" aria-label="Create new report" title="Create new report" onClick={() => { setActiveType('document'); replaceReports({ ...reportsRef.current, document: { ...structuredClone(initialReports.document), title: 'Untitled report' } }) }}><FilePlus2 size={17} /><span>New report</span></button>
+        <Button className="new-report-button" aria-label="Create new report" title="Create new report" onClick={() => { setActiveType('document'); replaceReports({ ...reportsRef.current, document: { ...structuredClone(initialReports.document), title: 'Untitled report' } }) }} startIcon={<Add sx={{ fontSize: 17 }} />}><span>New report</span></Button>
         <div className="side-section-label">CONTENT</div>
-        <nav className="format-nav" aria-label="Report formats">{visibleTypes.map((item) => {
+        <nav className="format-nav" aria-label="Report formats"><List disablePadding>{visibleTypes.map((item) => {
           const ItemIcon = icons[item.id]
-          return <button key={item.id} className={`format-item ${activeType === item.id ? 'active' : ''}`} aria-current={activeType === item.id ? 'page' : undefined} onClick={() => setActiveType(item.id)}><ItemIcon size={17} /><span>{item.label}</span>{activeType === item.id && <span className="active-bar" />}</button>
-        })}</nav>
+          return <ListItemButton key={item.id} className={`format-item ${activeType === item.id ? 'active' : ''}`} aria-current={activeType === item.id ? 'page' : undefined} onClick={() => setActiveType(item.id)}><ListItemIcon><ItemIcon sx={{ fontSize: 17 }} /></ListItemIcon><ListItemText primary={item.label} />{activeType === item.id && <span className="active-bar" />}</ListItemButton>
+        })}</List></nav>
       </aside>
 
       <main className="main-area">
-        <div className="mobile-workspace-switch" role="group" aria-label="Workspace view"><button className={mobilePane === 'editor' ? 'selected' : ''} onClick={() => setMobilePane('editor')}>Editor</button><button className={mobilePane === 'preview' ? 'selected' : ''} onClick={() => setMobilePane('preview')}>Preview</button></div>
+        <ToggleButtonGroup className="mobile-workspace-switch" exclusive value={mobilePane} aria-label="Workspace view" onChange={(_, value) => { if (value) setMobilePane(value) }}><ToggleButton value="editor">Editor</ToggleButton><ToggleButton value="preview">Preview</ToggleButton></ToggleButtonGroup>
         <div className={`editor-layout mobile-${mobilePane}`}>
           <section className="editor-panel" aria-label="Report editor">
             <div className="panel-title-row"><div><span className="eyebrow">{report.type === 'document' ? (report.layout === 'form' ? 'FORM CONTENT' : 'DOCUMENT CONTENT') : `${report.type.toUpperCase()} DATA`}</span><h2>Edit {report.type === 'document' && report.layout === 'form' ? 'form' : report.type}</h2></div></div>
             <div className={`editor-scroll ${report.type === 'document' && report.layout !== 'form' ? 'document-editor' : ''}`}><TypeEditor report={report} update={updateReport} /></div>
           </section>
           <section className="canvas-area" aria-label="Document canvas">
-            <div className="canvas-toolbar"><span className="canvas-live-label"><span className="status-dot" />Live canvas</span><label className="zoom-control"><span>Zoom</span><select value={zoom} onChange={(event) => setZoom(event.target.value)} aria-label="Preview zoom"><option value="fit">Fit</option><option value="0.75">75%</option><option value="0.9">90%</option><option value="1">100%</option></select></label></div>
+            <div className="canvas-toolbar"><span className="canvas-live-label"><span className="status-dot" />Live canvas</span><label className="zoom-control"><span>Zoom</span><TextField select size="small" variant="outlined" value={zoom} onChange={(event) => setZoom(event.target.value)} aria-label="Preview zoom">{[{ value: 'fit', label: 'Fit' }, { value: '0.75', label: '75%' }, { value: '0.9', label: '90%' }, { value: '1', label: '100%' }].map((option) => <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>)}</TextField></label></div>
             <div className="paper-stage" ref={paperStageRef} style={{ '--preview-zoom': zoom === 'fit' ? fitScale : Number(zoom) }}><Canvas report={report} /></div>
           </section>
         </div>
@@ -265,4 +267,10 @@ export default function App() {
     </div>
     {isPreviewOpen && <PreviewModal report={report} onClose={() => setPreviewOpen(false)} onEdit={() => setPreviewOpen(false)} />}
   </div>
+}
+
+export default function App() {
+  const [mode, setMode] = useState(() => loadTheme())
+  const theme = useMemo(() => createAppTheme(mode), [mode])
+  return <ThemeProvider theme={theme}><CssBaseline /><AppContent setThemeMode={setMode} /></ThemeProvider>
 }
